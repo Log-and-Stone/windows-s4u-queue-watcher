@@ -1,0 +1,14 @@
+{
+  "repo_dir": "C:\\QueueWatcher",
+  "task_name": "Windows S4U Queue Watcher",
+  "worker_ssh_host": "worker-gpu-pc",
+  "worker_repo_dir": "C:\\QueueWatcher",
+  "poll_seconds": 5,
+  "allowed_job_types": [
+    "demo",
+    "gpu-and-disk",
+    "gpu-and-disk-sim-offline",
+    "readback",
+    "status"
+  ]
+}

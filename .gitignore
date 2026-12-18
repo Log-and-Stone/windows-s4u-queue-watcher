@@ -1,0 +1,11 @@
+config.json
+queue/
+reports/
+jobs/
+ssh/
+*.log
+*.pid
+*.pem
+*.key
+id_*
+known_hosts
