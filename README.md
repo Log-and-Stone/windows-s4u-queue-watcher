@@ -1,6 +1,43 @@
 # Windows S4U Queue Watcher
 
-A resilient PowerShell file-queue watcher for Windows that survives Task Scheduler `0xC000013A` silent kills and bridges sandboxed AI agents around outbound SSH `WSAEACCES 10013` blocks (such as [openai/codex#61120](https://github.com/openai/codex/issues/61120) and [openai/codex#57671](https://github.com/openai/codex/issues/57671)).
+**Scheduled PowerShell task dies with `0xC000013A` and "Restart on failure" never brings it back?**
+This repo fixes that with plain PowerShell: a Task Scheduler task that runs as **S4U**, plus a **5-minute safety-net trigger** with **IgnoreNew**.
+It also lets a **sandboxed AI agent that can't SSH out (`WSAEACCES 10013`)** hand jobs to this PC and a second PC through a local file queue (see [openai/codex#61120](https://github.com/openai/codex/issues/61120) and [openai/codex#57671](https://github.com/openai/codex/issues/57671)).
+
+```mermaid
+flowchart LR
+  B1["BEFORE<br/>Interactive task<br/>'Run only when user is logged on'"] --> B2["Terminal closes or<br/>Store/MSIX update<br/>sends Ctrl+C"] --> B3["Exit 0xC000013A<br/>treated as user cancel"] --> B4["RestartOnFailure<br/>does NOT fire<br/>Watcher stays dead"]
+  A1["AFTER<br/>LogonType S4U,<br/>RunLevel Limited<br/>session 0, no stored password"] --> A2["Desktop console<br/>events can't reach it"] --> A3["Trigger every 5 min<br/>+ IgnoreNew<br/>+ named mutex"] --> A4["If it ever dies, back<br/>within ~5 min<br/>(tested: 221.9 s)"]
+  B4 -. fix .-> A1
+  classDef bad fill:#fde8e8,stroke:#c0392b
+  classDef good fill:#e6f7ee,stroke:#1e8e4e
+  class B1,B2,B3,B4 bad
+  class A1,A2,A3,A4 good
+```
+
+**Quick fix (two commands, asks for admin once):**
+```powershell
+git clone https://github.com/Log-and-Stone/windows-s4u-queue-watcher C:\QueueWatcher
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\QueueWatcher\scripts\install-watcher-task.ps1 -SelfElevate
+```
+No `git`? Use **Code → Download ZIP** on this page and extract it to `C:\QueueWatcher` instead of the clone line.
+
+The installer registers the S4U task, the 5-minute safety net and the logon trigger, sets no time limit, keeps restart-on-failure as a backup, and turns on the Task Scheduler Operational log. It then prints the task state, logon type and watcher PID. Full two-PC setup is in [Quick start](#quick-start).
+
+**Only need the resilience settings, not the queue?** These three lines are the core:
+```powershell
+# 1. Run detached from the desktop session, as a normal user, with no stored password.
+$principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U -RunLevel Limited
+
+# 2. Safety net: IgnoreNew means a launch does nothing while the watcher is alive.
+$settings  = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable
+
+# 3. Turn on the Task Scheduler log so the next exit has an exact time and event ID.
+wevtutil sl Microsoft-Windows-TaskScheduler/Operational /e:true
+```
+The repeating 5-minute trigger is built by [`scripts/install-watcher-task.ps1`](scripts/install-watcher-task.ps1); see [The fix](#the-fix) below.
+
+MIT · Windows 11 · PowerShell 5.1 (built-in `powershell.exe`) · [Pressure test 4/4](#pressure-test-4-of-4-passed)
 
 It does two jobs:
 
